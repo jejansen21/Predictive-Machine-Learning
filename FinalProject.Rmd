@@ -1,0 +1,488 @@
+---
+title: "FinalProject"
+output: html_document
+---
+
+# Introduction
+
+The purpose of this project is to develop a model that will predict sleep quality.
+
+### The Library Grind
+
+Let me set the scene. It is 10 pm. You are only halfway through the class material. The combination of the library's fluorescent lights and your computer is making your eyes strain and testing your sanity. Your back is hurting, and this table is looking like a real nice pillow right now. You start wondering... is a iced vanilla latte, maybe even a berry Red Bull, the solution to all my problems right now or will this lead to even more brain deterioration ? I am sure we have all been there... right?
+
+Well, do not worry. I am here to solve this very important question for the entire student population through my project.
+
+![](/Users/jejansen/Downloads/library-study.gif)
+
+### What is caffeine?
+
+According to the NIH, "caffeine is a naturally occurring central nervous system stimulant belonging to the methylxanthine class and is widely recognized as the most utilized psychoactive stimulant worldwide." Starting the day without a cup of coffee or tea is something that many people cannot imagine starting their morning without. In fact, about 85% of American adults consume about 135 milligrams of caffeine, which is about 12 ounces of coffee. Caffeine is found in many of the beverages we drink such as coffee, tea, soft drinks, and energy drinks, even chocolate!
+
+See below how much caffeine is in your favorite drink! I was today years old when I realized my regular matcha had 200 mg caffeine in it...
+
+![](/Users/jejansen/Downloads/caffeine_drinks.webp)
+
+### Why?
+
+As someone who regularly consumes caffeine, and is surrounded by other students who always have a energy drink or coffee in hand, I became interested in understanding how variations in caffeine consumption affect the type of sleep we get. Caffeine is widely known for that extra boost of energy and increase in cognitive function. However, according to many doctors, consuming caffeine too late in the day or in large amounts may negatively affect sleep. This project aims to explore whether factors such as the amount of caffeine and time of day can be used to predict sleep quality using machine learning models.
+
+![](/Users/jejansen/Downloads/cute.jpg)
+
+## Loading Packages, Data set, and Descriptions
+
+First things first, let us load in the important packages needed to build our predictive models!
+
+```{r, message = FALSE}
+library(dplyr)
+library(tidymodels)
+library(ISLR)
+library(ISLR2)
+library(tidyverse)
+library(corrplot)
+library(ranger)
+library(vip)
+library(discrim)
+library(glmnet)
+library(xgboost)
+library(ggplot2)
+library(kknn)
+tidymodels_prefer()
+```
+
+Our data was taken from the Kaggle data set, "Caffeine Intake Tracker" by user Preksha Dewoolkar.
+
+```{r, message = FALSE}
+caffeine <- RKaggle::get_dataset("prekshad2166/caffeine-intake-tracker-csv")
+
+caffeine <- caffeine %>%
+  mutate(across(where(is.logical), as.numeric))
+
+head(caffeine)
+```
+
+The data can be assessed at the link provided here:
+
+<https://www.kaggle.com/datasets/prekshad2166/caffeine-intake-tracker-csv/data>
+
+### Data set investigation
+
+Let's see how much data we are working with by utilizing the dim function, a function used to retrieve the number of rows and columns of an object.
+
+```{r}
+dim(caffeine)
+```
+
+We find that there are 500 total observations and 13 predictors.
+
+The dataset includes 13 variables all defined below.
+
+-   caffeine_mg: Amount of caffeine consumed in milligrams normalized to a 0-1 scale
+-   age: Participant's age normalized to a 0-1 scale where higher values indicate older participants
+-   focus_level: Self-reported concentration level after caffeine consumption (0-1 scale, where 1 represents maximum focus)
+-   sleep_quality: Self-reported sleep quality rating (0-1 scale, where 1 represents best sleep quality)
+-   sleep_impacted: Binary indicator showing whether sleep was affected by caffeine_consumption (0 = no, 1 = yes)
+-   beverage_coffee: Boolean flag indicating coffee consumption (true = consumed, false = not consumed)
+-   beverage_energy_drink: Boolean flag indicating energy drink consumption (true = consumed, false = not consumed)
+-   beverage_tea: Boolean flag indicating tea consumption (true = consumed, false = not consumed)
+-   time_of_day_afternoon: Boolean flag for caffeine consumed in afternoon (true = yes, false = no)
+-   time_of_day_evening: Boolean flag for caffeine consumed in afternoon (true = yes, false = no)
+-   time_of_day_morning: Boolean flag for caffeine consumed in morning (true = yes, false = no)
+-   gender_female: Boolean flag indicating female gender (true = female, false = not female)
+-   gender_male: Boolean flag indicating male gender (true = male, false = not male)
+
+My data consists of both continuous and categorical variables. For our predictive models, our outcome variable is sleep_quality, which we can see is measured on a 0-1 scale.
+
+# Early Data Analysis
+
+Let us explore through some early data analysis! In this way, we can dig into the characteristics of our variables to better understand, handle, and visualize possible patterns, outliers, and missing data.
+
+![](/Users/jejansen/Downloads/coding.gif)
+
+### Checking for Missing Variables
+
+Let us check for missing variables. If there is any, we can figure out how to approach this appropriately.
+
+```{r}
+colSums(is.na(caffeine))
+```
+
+As seen above by utilizing the col.Sums function on each column of the data set, there is no missing data. This makes things a lot easier for us in our analysis! For example, there is no need for imputation (step_impute in our recipe), which could introduce bias or create false patterns. Our complete data set provides us with a better data representation and accuracy in our machine learning models.
+
+### Sleep Quality
+
+I utilize a histogram to visualize the distribution of values in my outcome variable, sleep_quality. A histogram is a great way to have a graphical representation of continuous numeric data.
+
+```{r}
+hist(caffeine$sleep_quality)
+```
+
+As seen in the histogram above, a greater proportion of the 500 participants report higher sleep quality compared to lower sleep quality. The distribution appears to have a slight left-skew, indicating that the individuals experience relatively good sleep despite caffeine consumption. This could suggest that even though caffeine is associated with bad sleep, consuming caffeine does not mean sleep would be impacted. Understanding the distribution of the outcome variable is really important for building predictive models. Since sleep quality is concentrated towards higher values, the model will be predicting where many of the individuals report good sleep. As a result, rather than distinguishing between those who get bad sleep and good sleep, the model will utilize predictors to detect small differences in sleep quality.
+
+### Overview of Caffeine Intake
+
+How many people even drink caffeine in our study? This is also important to understanding how our model is predicting sleep quality and how our variables are adding predictive value.
+
+```{r}
+sum(caffeine$caffeine_mg > 0)
+```
+
+Our code shows that only one person in our data set with caffeine_mg = 0, so basically everyone in the data consumes caffeine. This implies that our model will be learning on the differences in amount, timing, and type of caffeine consumption, rather than comparing caffeine-consumers to non-consumers. These differences may help explain the variation in sleep quality among all of these caffeine drinkers. Let's make a histogram of caffeine_mg to check out its distribution!
+
+```{r}
+hist(caffeine$caffeine_mg)
+```
+
+The histogram of caffeine_mg shows a right-skewed distribution among the 500 participants. This shows that most of the individuals consumed moderate amounts of caffeine, with a smaller amount consuming at high levels.
+
+### Correlation Plot
+
+To make evidence and data-driven decisions about what kind of values we should be including in our model, let's create a correlation plot to evaluate all quantitative/numeric variables.
+
+```{r}
+caffeine_numeric <- caffeine %>%
+  select(caffeine_mg, focus_level, sleep_quality, age)
+
+caffeine_cor <- cor(caffeine_numeric)
+
+caffeine_corrplot <- corrplot(caffeine_cor)
+```
+
+The plot above provides a great overview of the relationships between the numerical variables in the data set! For correlation, values are between -1 and 1, with strong positive relationships appearing as a dark blue and strong negative relationships appearing as a dark brown/red. From this visualization, the meaningful interpretations present are a strong relationship between focus level and caffeine in mg, a negative correlation between caffeine in mg and sleep quality. Age does not have a correlation with sleep quality, and a very weak negative relationship with both caffeine_mg and focus_level.
+
+Additionally, sleep_impacted and sleep_quality have a very strong positive correlation. This makes a lot of sense as sleep_impacted is probably evaluated on a certain value on the scale of sleep_quality. I will not include sleep_impacted as it is very closely related to sleep_impacted. This could definitely result in a data leakage and affect the accuracy of our models. We will investigate whether we can use other information about the participants to predict sleep quality. If we included sleep impacted, then the model might be able to know the answer directly.
+
+### Gender
+
+I hypothesize that there would not be a statistically significant amount of information that someone's gender would affect sleep quality. Let us do some data analysis to find if that is true, and thus, if we should include these predictors in our model.
+
+As noted in our codebook, we have gender stored as two separate columns: gender_female and gender_male. There is no issue with this for our modeling, but to make things easier to visualize, I am going to create a single gender variable. Since I am combining two columns into one category, I can use ggplot to create one box per category and I do not have to plot two separate variables.
+
+```{r}
+caffeine$gender <- ifelse(caffeine$gender_female == 1, "Female", "Male")
+caffeine$gender <- as.factor(caffeine$gender)
+```
+
+```{r}
+ggplot(caffeine, aes(x = gender, y = sleep_quality, fill = gender)) +
+  geom_boxplot()
+```
+
+As we can see in our box plot above, there is no difference in sleep_quality between female and male gender. As a result, we will not include these variables in our models as this introduces unnecessary complexity and noise since gender does not add predictive value.
+
+### Focus Level
+
+Before EDA, I believed that focus level would not add predictive value to our model. However, based on our correlation plot, we found that there is a weak negative relationship between the two variables. I will utilize the plot below to further understand what other variables could be driving the relationship between focus level and sleep quality.
+
+```{r}
+ggplot(caffeine, aes(y = focus_level, x = caffeine_mg)) + geom_point()
+```
+
+It is visualized that focus_level and caffeine_mg have a positive relationship, with caffeine_mg values being clustered more around the lower end of the scale. Individuals who consume large amounts of caffeine tend to report higher focus levels. This aligns with what we know about the energizing boost we love about caffeine. However, this relationship does not explain sleep quality, it just illustrates the interesting trade-off between increased focus and sleep outcomes.
+
+### Age
+
+The correlation plot showed that age and sleep_quality showed no correlation with each other. I created a scatter plot to further visualize this relationship.
+
+```{r}
+ggplot(caffeine, aes(x = age, y = sleep_quality)) + geom_point()
+```
+
+As we can see, points are randomly scattered without any noticeable upward or downward trend, meaning that there is no relationship between the two variables. As a result, I decided not to add age as one of my model variables since it does not provide any predictive value as age does not meaningfully influence sleep quality in this data.
+
+# Setting up our Models
+
+## Data Split
+
+Splitting data sets intro training and testing sets is extremely important and is one of the most critical factors in understanding how successful our models are in machine learning. First, our training set is data that is used for the model to learn and understand patterns for our predictive problem. This set poses the problem of over fitting as the model begins to memorize the data, resulting in inaccurate predictions for unseen data. This is where the testing set comes in. The testing set allows us to evaluate the performance of the model since this is completely new data to the model. As a result, we can see how our model responds to new information and how well it is able to generalize rather than specialize to the data it has repeatedly seen.
+
+```{r}
+set.seed(21)
+
+caffeine_split <- initial_split(caffeine, prop = 0.75, strata = sleep_quality)
+
+caffeine_train <- training(caffeine_split)
+caffeine_test <- testing(caffeine_split)
+```
+
+The proportions I chose for splitting the data is 75% training and 25% testing. This gives us 372 observations in the training set and 128 observations in the testing set. Using a larger training set allows for the models to learn the patterns effectively, while the testing set remains unseen so that we can have an unbiased evaluation of predictive performance when we obtain our best model.
+
+### Always good to verify!
+
+It is also good practice to always verify that the data has been split correctly. We will do that below.
+
+```{r}
+nrow(caffeine_train)/nrow(caffeine)
+nrow(caffeine_test)/nrow(caffeine)
+```
+
+As shown in the results above, the training data has about 75% of the data and the testing data has about 25% of the data. Therefore, our data was split correctly and we can proceed with our training and testing sets.
+
+## Recipe Creation
+
+The framework that we are using for our different machine learning models is the tidymodels package. The first step for fitting any model with tidymodels is to create the recipe. Recipes can be given to any of our machine learning model "engines" to then give to our workflow.
+
+```{r}
+caffeine_recipe <- recipe(sleep_quality ~ caffeine_mg + focus_level + beverage_coffee + beverage_energy_drink + beverage_tea + time_of_day_afternoon + time_of_day_evening + time_of_day_morning, data = caffeine_train)
+```
+
+All numeric predictors in the original data set have been normalized to a 0-1 scale and all categorical predictors are represented by 1 or 0 indicator variables, which is 0 and 1. As a result, I did not need to need to center and scale any features of my recipe.
+
+![](/Users/jejansen/Downloads/cooking.png)
+
+## K-fold Cross Validation
+
+k-fold cross validation is a re-sampling technique used to evaluate the efficacy of machine learning models. The data is split and trained k number of times. One fold is used as the testing set while the remaining k-1 folds are used as the training data. We should use k-fold cross validation because it means that each data point is only used as the testing set once. For example, if we split the training set into two and used one of those two splits to evaluate/compare our models, then the re-sampling method we would be using. is 2-fold cross validation. This reduces bias and over-fitting like when we compare our model results on the entire training set. When we do this, our model begins to memorize the data rather than identify and predict.
+
+```{r}
+caffeine_folds <- vfold_cv(caffeine_train, v = 10, strata = sleep_quality)
+```
+
+In our analysis, 10-fold cross validation is used, meaning that the training data is split into ten subsets, and the model is trained ten different times. Each time, nine folds are used for training and one fold is used for validation. This approach allows the model’s performance to be evaluated across multiple subsets of the data which produces a more reliable estimate of prediction error compared to if we were using just one single validation split.
+
+# Model Building
+
+To determine the best predictive approach, several machine learning models will be compared. Each model represents a different modeling strategy, allowing us to evaluate both simple and more complex relationships within our caffeine data!
+
+## Fitting our Models
+
+In tidymodels, the next step is to choose the model type, engine, and the mode. For example, for a random forest, the random forest is the model type, the engine is the package that runs it (ranger), and the mode is regression since our outcome variable (sleep_quality) is a continuous variable. The reason why we will be using tune() is to tell tidymodels not to pick specific values as we will be testing multiple values. In this way, we can test many combinations to find the best one, such as the total number of trees or the minimum number of observations required in each node.
+
+```{r}
+lm_model <- linear_reg() %>%
+  set_engine("lm")
+
+knn_model <- nearest_neighbor(neighbors = tune()) %>%
+  set_mode("regression") %>%
+  set_engine("kknn") 
+  
+elastic_model <- linear_reg(penalty = tune(),
+                            mixture = tune()) %>%
+  set_engine("glmnet") %>%
+  set_mode("regression") 
+
+rf_model <- rand_forest(mtry = tune(),
+                        trees = tune(),
+                        min_n = tune()) %>%
+  set_engine("ranger", importance = "impurity") %>%
+  set_mode("regression")
+
+boosted_model <- boost_tree(trees = tune(),
+                            learn_rate = tune(), min_n = tune()) %>%
+  set_engine("xgboost") %>%
+  set_mode("regression")
+```
+
+Now, we can set up a workflow to specify each model engine that we want to fit.
+
+```{r}
+lm_wflow <- workflow () %>%
+  add_model(lm_model) %>%
+  add_recipe(caffeine_recipe)
+
+knn_wflow <- workflow() %>%
+  add_model(knn_model) %>%
+  add_recipe(caffeine_recipe)
+
+elastic_wflow <- workflow() %>%
+  add_model(elastic_model) %>%
+  add_recipe(caffeine_recipe)
+
+rf_wflow <- workflow() %>%
+  add_model(rf_model) %>%
+  add_recipe(caffeine_recipe)
+
+boosted_wflow <- workflow() %>%
+  add_model(boosted_model) %>%
+  add_recipe(caffeine_recipe)
+```
+
+The grid_regular function is used to create a grid of possible hyper parameter values that will be tested during model tuning. Linear regression does not require tuning since it does not have adjustable hyper parameters. LM models directly estimate the regression coefficients through Ordinary Least Squares (OLS) method. OLS determines the coefficient values that minimizes the sum of squared differences between the observed values and the predicted values. Since the most optimal solution can be calculated directly, we do not need to test different combinations.
+
+```{r}
+knn_grid <- grid_regular(neighbors(range = c(1,30)), levels = 10)
+
+elastic_grid <- grid_regular(penalty(), mixture(), levels = 10)
+
+rf_grid <- grid_regular(mtry(range = c(1,8)), trees(range=c(200,1000)), min_n(), levels = 10)
+
+boosted_grid <- grid_regular(trees(range=c(5,200)), learn_rate(), min_n(), levels = 5)
+```
+
+When we build machine learning models like KNN, random forest, or boosted trees, we have hyper parameters that control how our model behaves. tune_grid() allows us to try many combinations and figure out which values perform the best. It combines the model workflow, cross-validation re-samples, and a grid of parameter values to test.
+
+```{r, message = FALSE}
+knn_results <- tune_grid(
+  knn_wflow,
+  resamples = caffeine_folds,
+  grid = knn_grid
+)
+
+elastic_results <- tune_grid(
+  elastic_wflow,
+  resamples = caffeine_folds, 
+  grid = elastic_grid
+)
+
+rf_results <- tune_grid(
+  rf_wflow,
+  resamples = caffeine_folds,
+  grid = rf_grid
+)
+
+boosted_results <- tune_grid(
+  boosted_wflow, 
+  resamples = caffeine_folds,
+  grid = boosted_grid
+)
+```
+
+Here, we save and load the results as running these models can take anywhere from 5-10 minutes. This just makes our lives easier and less time-consuming.
+
+```{r}
+save(elastic_results, file = "elastic_results.rda")
+
+save(rf_results, file = "rf_results.rda")
+
+save(boosted_results, file = "boosted_results.rda")
+```
+
+```{r}
+load("elastic_results.rda")
+load("rf_results.rda")
+load("boosted_results.rda")
+```
+
+We use show_best after tuning to see which combinations produce the best model performance, with our chosen metric of RMSE. RMSE measures the average difference between predicted values and the true sleep quality values. Lower RMSE values indicate better predictive performance because that means there is smaller prediction errors.
+
+```{r}
+show_best(knn_results, metric = "rmse")
+```
+
+```{r}
+show_best(elastic_results, metric = "rmse")
+```
+
+```{r}
+show_best(rf_results, metric = "rmse")
+```
+
+```{r}
+show_best(boosted_results, metric = "rmse")
+```
+
+```{r, message = FALSE}
+lm_results <- fit_resamples(lm_wflow,
+                            resamples = caffeine_folds)
+```
+
+## Model Results
+
+The code chunk below creates a table that summarizes the cross-validated performance of each of our models using Root Mean Squared Error (RMSE) as the evaluation metric. By comparing the RMSE values across all models and seeing which model has the lowest, we can determine which modeling approach best captures the relationship between caffeine consumption and sleep quality.
+
+```{r}
+model_results <- bind_rows(
+  show_best(knn_results, metric = "rmse", n = 1) %>% mutate(model = "KNN"),
+  show_best(elastic_results, metric = "rmse", n = 1) %>% mutate(model = "Elastic Net"),
+  show_best(rf_results, metric = "rmse", n = 1) %>% mutate(model = "Random Forest"),
+  show_best(boosted_results, metric = "rmse", n = 1) %>% mutate(model = "Boosted Trees"),
+  collect_metrics(lm_results) %>% 
+    filter(.metric == "rmse") %>% 
+    mutate(model = "Linear Regression")
+)
+
+model_results %>%
+  select(model, .metric, mean, std_err) %>%
+  arrange(mean)
+```
+
+We can see that our random forest model has the lowest RMSE among all the models tested! Compared to the linear regression, K-nearest neighbors, elastic net, and boosted tree models, the random forest produced the smallest prediction error during cross-validation, suggesting that it generalizes better to unseen data.
+
+### Model Autoplots
+
+The tuning plots above visualize how different combinations of hyper parameters affect the prediction error for each our different models. These plots give us a visual way to identify which parameter settings lead to the lowest RMSE values. For example, the random forest model evaluates different numbers of trees and predictor combinations, while the KNN model tests different numbers of neighbors, seeing if a smaller or larger number of values leads to a lower RMSE. Observing these plots allows us to better understand how each model responds to its tuning parameters and what values lead to better performance.
+
+```{r}
+autoplot(knn_results, metric = "rmse")
+```
+
+For our KNN model, small values of neighbors are better for performance than larger values.
+
+```{r}
+autoplot(elastic_results, metric = "rmse")
+```
+
+Larger values of mixture and smaller values of penalty are better in model performance for elastic net regression.
+
+```{r}
+autoplot(rf_results, metric = "rmse")
+```
+
+Smaller node sizes are better for model performance. According to the plot, we can see that trees and number of predictors does not seem to make a big difference in RMSE for random forest models with this caffeine data.
+
+```{r}
+autoplot(boosted_results, metric ="rmse")
+```
+
+Large values of trees and learning rate, and smaller values of node size are the best for performance in boosted tree models.
+
+# Our Best Model
+
+After comparing the cross-validated performance of each model, the random forest model achieved the lowest RMSE. Therefore, the random forest model was selected as the best performing model. Random forests are models that combine many decision trees to improve predictive accuracy and reduce over fitting and it performed great on our caffeine data!
+
+```{r}
+best_rf <- select_best(rf_results, metric = "rmse")
+
+best_rf
+```
+
+The best performing random model had mtry = 2, trees = 200, and min_n = 40!
+
+![](/Users/jejansen/Downloads/giphy.gif)
+
+## Evaluation on the Testing Set
+
+The final random forest model was evaluated on the testing dataset to assess how well it generalizes to new data. The RMSE obtained on the testing set represents the model’s prediction error when applied to observations that were not used during training. Because the testing data was completely unseen by the model, this provides a realistic estimate of how well the model would perform in real-world scenarios.
+
+```{r}
+rf_final_wflow <- finalize_workflow(rf_wflow, best_rf)
+rf_final_results <- fit(rf_final_wflow, data = caffeine_train)
+```
+
+```{r}
+rf_test_results <- predict(rf_final_results, new_data = caffeine_test) %>% bind_cols(caffeine_test)
+```
+
+```{r}
+rf_test_metrics <- rf_test_results %>% metrics(truth = sleep_quality, estimate = .pred)
+
+rf_test_metrics
+```
+
+Interestingly, our random forest model performed better on the testing set than it did on the training set since the RMSE is 0.211! This suggests that our best random forest model is not over fitting and generalizes well to unseen data.
+
+The variable importance plot illustrates which predictors contributed the most to the model’s predictions. Variables with higher importance values played a greater role in determining predicted sleep quality.
+
+```{r}
+rf_final_results %>% vip(aesthetics = list(fill = "pink", color = "purple3"))
+```
+
+In this analysis, caffeine consumption level, focus level, and beverage type (tea) appear to contribute strongly to the model, suggesting that both the amount of caffeine and the ype of beverage may influence sleep outcomes. This is surprising to me as I thought that time of day would have greater influence than type of caffeine. Further analysis would have to be done as to why tea had a greater influence than time of day, but a possible theory I have is that people who drink tea think about their health more, are more worried about caffeine than people who drink coffee or energy drinks, or really care about their sleep, which are other affecting lifestyle factors.
+
+# Conclusion
+
+This project aimed to explore the interesting question of whether caffeine consumption patterns could be used to predict sleep quality using machine learning models. Several models were trained and compared, including linear regression, K-Nearest Neighbors, Elastic Net regression, random forest, and boosted trees. Each model was evaluated using cross-validated RMSE to determine which approach produced the most accurate predictions. The results showed that the random forest model performed the best overall since it achieved the lowest RMSE compared to the other models. My results suggest that the relationships between caffeine consumption and sleep quality may involve patterns that tree-based models are better able to capture than simpler approaches.
+
+My analysis also revealed several interesting patterns in the data set. Most participants consumed caffeine, meaning the models primarily learned from differences in the amount, timing, and type of caffeine intake rather than comparing caffeine users to non-users. Additionally, caffeine consumption levels were right-skewed, indicating that while most individuals consumed moderate amounts, a small number consumed very high amounts. Variables related to caffeine intake and type of beverage (tea) appeared to play a meaningful role in predicting sleep quality, while demographic factors such as age and gender did not appear to contribute significant predictive value as shown in our correlation plot and graphical representations (histogram and boxplot)
+
+Future research could improve this analysis by incorporating additional behavioral and lifestyle variables that may influence sleep quality, such as physical activity, stress levels, or screen time before bed. A larger data set with more variation in caffeine consumption, including more individuals who do not consume caffeine, could also provide additional insight into how caffeine truly affects sleep patterns. This was such a fun and engaging project to do that deepened my understanding of how caffeine consumption interacts with sleep quality and how to utilize machine learning models to better understand things that interest me.
+
+![](/Users/jejansen/Downloads/the-end.gif)
+
+# Sources
+
+Our data was taken from the Kaggle data set, "Caffeine Intake Tracker" by user Preksha Dewoolkar, which can be assessed at this link: <https://www.kaggle.com/datasets/prekshad2166/caffeine-intake-tracker-csv/data>
+
+The information about what caffeine is was found on the NIH, which can be assessed here: <https://www.ncbi.nlm.nih.gov/books/NBK519490/>
+
+Caffeine statistics was found on the American Medical Association, which can be assessed at the link here: <https://www.ama-assn.org/public-health/prevention-wellness/what-doctors-wish-patients-knew-about-impact-caffeine>

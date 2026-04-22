@@ -1,0 +1,15 @@
+The dataset includes 13 variables all defined below.
+
+-   caffeine_mg: Amount of caffeine consumed in milligrams normalized to a 0-1 scale
+-   age: Participant's age normalized to a 0-1 scale where higher values indicate older participants
+-   focus_level: Self-reported concentration level after caffeine consumption (0-1 scale, where 1 represents maximum focus)
+-   sleep_quality: Self-reported sleep quality rating (0-1 scale, where 1 represents best sleep quality)
+-   sleep_impacted: Binary indicator showing whether sleep was affected by caffeine_consumption (0 = no, 1 = yes)
+-   beverage_coffee: Boolean flag indicating coffee consumption (true = consumed, false = not consumed)
+-   beverage_energy_drink: Boolean flag indicating energy drink consumption (true = consumed, false = not consumed)
+-   beverage_tea: Boolean flag indicating tea consumption (true = consumed, false = not consumed)
+-   time_of_day_afternoon: Boolean flag for caffeine consumed in afternoon (true = yes, false = no)
+-   time_of_day_evening: Boolean flag for caffeine consumed in afternoon (true = yes, false = no)
+-   time_of_day_morning: Boolean flag for caffeine consumed in morning (true = yes, false = no)
+-   gender_female: Boolean flag indicating female gender (true = female, false = not female)
+-   gender_male: Boolean flag indicating male gender (true = male, false = not male)
